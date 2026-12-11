@@ -297,10 +297,16 @@ export async function startScreenShare(): Promise<MediaStream | null> {
   const request = Symbol();
   pendingScreenPicker = request;
   try {
-    // The picker controls which sources include audio. Preserve music and movie sound and
-    // ask the browser to exclude this call's own audio when capturing the entire display.
+    // The picker decides which sources come with sound: a browser tab is the one that reliably
+    // does (Chrome/Edge, "Also share tab audio"), so the picker opens on the tab list
+    // (`displaySurface: 'browser'`; the other panes are still there). A window's own sound is
+    // offered where the browser supports it (`windowAudio: 'window'`), and the whole system's
+    // sound for an entire screen (`systemAudio`), minus this call's own audio
+    // (`restrictOwnAudio`). Safari, Firefox and the Mac desktop app's WebView capture no
+    // sound at all. The sound is sent as captured: voice processing mangles music and film audio.
+    // Options a browser doesn't know are ignored.
     const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 30 } },
+      video: { frameRate: { ideal: 30 }, displaySurface: 'browser' } as MediaTrackConstraints,
       audio: {
         echoCancellation: false,
         noiseSuppression: false,
@@ -308,6 +314,7 @@ export async function startScreenShare(): Promise<MediaStream | null> {
         restrictOwnAudio: true,
       } as MediaTrackConstraints,
       systemAudio: 'include',
+      windowAudio: 'window',
     } as DisplayMediaStreamOptions);
 
     const video = stream.getVideoTracks()[0];
