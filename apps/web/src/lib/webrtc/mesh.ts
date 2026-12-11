@@ -1396,6 +1396,30 @@ function retune(): void {
     }
     const screenTrack = slots.screen ? pc.intended.get(slots.screen.sender) : null;
     if (slots.screen && screenTrack) void tuneSender(slots.screen.sender, screen, screenTrack.getSettings());
+    if (slots.screenAudio) void tuneScreenAudio(slots.screenAudio.sender);
+  }
+}
+
+/**
+ * Shared sound (films, music) at more than Opus's ~32 kbps voice default. Set on the sender, not by
+ * rewriting the session description: the microphone and shared audio share an Opus payload type
+ * in one BUNDLE group, so their codec parameters must stay identical (RFC 8843). Once per sender;
+ * the setting outlasts replaceTrack.
+ */
+const SCREEN_AUDIO_BITRATE = 96_000;
+const tunedScreenAudio = new WeakSet<RTCRtpSender>();
+async function tuneScreenAudio(sender: RTCRtpSender): Promise<void> {
+  if (tunedScreenAudio.has(sender)) return;
+  try {
+    const params = sender.getParameters();
+    const encoding = params.encodings?.[0];
+    if (!encoding) return; // not negotiated yet: tried again on the next retune
+    tunedScreenAudio.add(sender);
+    if (encoding.maxBitrate === SCREEN_AUDIO_BITRATE) return;
+    encoding.maxBitrate = SCREEN_AUDIO_BITRATE;
+    await sender.setParameters(params);
+  } catch {
+    // Refused: the browser's default bitrate is used.
   }
 }
 

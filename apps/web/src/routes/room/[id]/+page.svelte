@@ -761,6 +761,7 @@
       }
       if (stream) {
         shareSoundNoticeDismissed = false;
+        shareEchoTipDismissed = false;
         startSharingScreen();
       }
     }
@@ -772,6 +773,12 @@
   let shareSoundNoticeDismissed = false;
   let shareSoundOn = true;
   $: shareHasSound = !!$screenStream?.getAudioTracks().length;
+  // A window or the whole screen with sound usually means the video plays in another app or
+  // browser. Played out loud, that sound also reaches the microphone: this browser's echo
+  // cancellation only knows the sound it plays itself, so people would hear the video twice.
+  let shareEchoTipDismissed = false;
+  $: shareSurface = ($screenStream?.getVideoTracks()[0]?.getSettings() as { displaySurface?: string } | undefined)?.displaySurface;
+  $: showShareEchoTip = $isScreenSharing && shareHasSound && shareSoundOn && !!shareSurface && shareSurface !== 'browser' && !shareEchoTipDismissed;
   $: if (!$isScreenSharing) shareSoundOn = true; // each share starts with its sound on
 
   function toggleShareSound() {
@@ -1323,8 +1330,18 @@
     {#if $isScreenSharing && !shareHasSound && !shareSoundNoticeDismissed}
       <div class="banner info" role="status">
         <Icon name="volume-x" size={16} />
-        <span>Your screen is sharing without sound. To include sound, stop sharing, choose the video’s browser tab and enable tab audio in the picker if offered.</span>
+        <span>Your screen is sharing without sound. To include it, stop sharing and share again from Chrome or Edge: pick the video’s tab with “Also share tab audio” on, or, for another browser or app, its window or your entire screen with audio sharing on. Safari, Firefox and the Mac desktop app can’t share sound.</span>
         <button class="banner-dismiss" on:click={() => (shareSoundNoticeDismissed = true)} aria-label="Dismiss sound notice">
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+    {/if}
+
+    {#if showShareEchoTip}
+      <div class="banner info" role="status">
+        <Icon name="volume" size={16} />
+        <span>Sharing sound from a window or your screen. If it plays out loud from another app or browser, your microphone hears it too: use headphones or mute your mic so people don’t hear it twice.</span>
+        <button class="banner-dismiss" on:click={() => (shareEchoTipDismissed = true)} aria-label="Dismiss headphones tip">
           <Icon name="x" size={16} />
         </button>
       </div>
@@ -1444,7 +1461,7 @@
                       aria-pressed={shareHasSound && shareSoundOn}
                       aria-label={!shareHasSound ? 'No sound is being shared' : shareSoundOn ? 'Stop sharing sound' : 'Share sound'}
                       title={!shareHasSound
-                        ? 'To share sound, choose the video’s tab and enable tab audio in the browser picker.'
+                        ? 'To share sound, use Chrome or Edge: pick the video’s tab with “Also share tab audio” on, or its window or your screen with audio sharing on where offered (Windows, or macOS 14.2+).'
                         : shareSoundOn
                           ? 'Turn off audio from the shared screen.'
                           : "Turn on audio from the shared screen."}
@@ -1514,11 +1531,10 @@
               />
             {/each}
 
-            {#if !theatreMode}
-              {#each stripScreens as pc (pc.id)}
-                <VideoTile peerConnection={pc} contain screen presenting verification={$verification.get(pc.id)?.state} />
-              {/each}
-            {/if}
+            <!-- Stays mounted in theatre mode (the strip is only hidden): these screens play their shared sound. -->
+            {#each stripScreens as pc (pc.id)}
+              <VideoTile peerConnection={pc} contain screen presenting verification={$verification.get(pc.id)?.state} />
+            {/each}
 
             {#if alone && !stage}
               <div class="tile invite-tile fade-in">
